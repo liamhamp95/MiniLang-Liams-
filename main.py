@@ -1,8 +1,8 @@
 import sys
 from pathlib import Path
-from pprint import pprint
 from lexer import Lexer
 from parser import Parser
+from interpreter import Interpreter, InterpreterError
  
 # runs a MiniLang program from a text file
  
@@ -29,7 +29,7 @@ def main():
         print(f"Error: File '{filename}' not found.")
         sys.exit(1)
  
-    # recognizes tokens, then checks syntax and builds the program tree
+    # Recognize tokens, parse the program, then execute it.
     try:
         tokens = Lexer(source, trace=trace).tokenize()
         program = Parser(tokens, trace=trace).parse_program()
@@ -37,13 +37,11 @@ def main():
         print(error)
         sys.exit(1)
  
-    # Show the parsed program until the interpreter is connected.
-    # Trace mode already printed the tree along with the parsing steps.
-    if not trace:
-        pprint(program, sort_dicts=False)
- 
-    # next steps:
-    #   Interpreter(trace=trace).execute(program)
+    try:
+        Interpreter(trace=trace).execute(program)
+    except InterpreterError as error:
+        print(error)
+        sys.exit(1)
  
  
 if __name__ == "__main__":
