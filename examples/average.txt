@@ -1,0 +1,6 @@
+// Custom function: average(x, y) returns (x + y) / 2.
+let x = 10;
+let y = 20;
+display(average(x, y));
+display(average(2, 5));
+display(average(abs(-10), pow(2, 3)));

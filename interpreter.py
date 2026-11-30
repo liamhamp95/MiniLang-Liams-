@@ -161,6 +161,7 @@ class Interpreter:
             "min": (min, 1, None),
             "max": (max, 1, None),
             "pow": (pow, 2, 2),
+            "average": (self.average, 2, 2),
         }
         if name not in functions:
             self.error(f"unknown function '{name}'.")
@@ -168,7 +169,7 @@ class Interpreter:
         if len(arguments) < minimum or (maximum is not None and len(arguments) > maximum):
             expected = str(minimum) if minimum == maximum else f"at least {minimum}"
             self.error(f"function '{name}' expects {expected} argument(s), got {len(arguments)}.")
-        if name in ("abs", "sqrt", "min", "max", "pow"):
+        if name in ("abs", "sqrt", "min", "max", "pow", "average"):
             arguments = [self.require_number(arg, f"function '{name}'") for arg in arguments]
         if name == "sqrt" and arguments[0] < 0:
             self.error("sqrt is undefined for negative numbers.")
@@ -178,7 +179,13 @@ class Interpreter:
             self.error(f"function '{name}' failed: {exc}.")
         if isinstance(result, complex):
             self.error(f"function '{name}' produced a complex number.")
+        self.log(f"Call {name}{tuple(arguments)} = {result!r}")
         return result
+
+    @staticmethod
+    def average(x, y):
+        """Our custom function: the arithmetic mean of two numbers."""
+        return (x + y) / 2
 
     def require_number(self, value, context):
         # bool subclasses int in Python, but treating true as 1 is surprising here.
