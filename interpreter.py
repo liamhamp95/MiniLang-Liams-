@@ -138,10 +138,11 @@ class Interpreter:
         self.error(f"unknown expression type '{kind}'.")
 
     def evaluate_branch(self, branch):
-        if branch.get("type") in ("display", "declaration", "assignment"):
+        if branch.get("type") in ("display", "declaration"):
             self.execute_statement(branch)
-            # Statement branches are actions and have no value.
+            # Display and declaration branches are actions and have no value.
             return None
+        # Assignment expressions update the variable and return the assigned value.
         return self.evaluate(branch)
 
     def evaluate_binary(self, node):

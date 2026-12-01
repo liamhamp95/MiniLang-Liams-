@@ -289,5 +289,44 @@ class TraceModeTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines()[-1], "Result: 11")
 
 
+class ConditionalAssignmentTests(unittest.TestCase):
+    def execute(self, source, trace=False):
+        output = []
+        runtime = Interpreter(trace=trace, output=output.append)
+        runtime.execute(Parser(Lexer(source).tokenize()).parse_program())
+        return runtime.environment, output
+
+    def test_assignment_branches_return_assigned_value(self):
+        for condition, expected in ((1, 10), (0, 20)):
+            for trace in (False, True):
+                with self.subTest(condition=condition, trace=trace):
+                    environment, output = self.execute(
+                        f'let x = 0; let result = if {condition} then x = 10 else x = 20; '
+                        'display(result);', trace=trace
+                    )
+                    self.assertEqual(environment, {"x": expected, "result": expected})
+                    self.assertEqual(output[-1], f"Result: {expected}")
+
+    def test_selected_assignment_runs_exactly_once(self):
+        for condition, expected in ((1, 1), (0, 10)):
+            with self.subTest(condition=condition):
+                environment, output = self.execute(
+                    f'let x = 0; let result = if {condition} then x = x + 1 else x = x + 10; '
+                    'display(result);', trace=True
+                )
+                self.assertEqual(environment, {"x": expected, "result": expected})
+                self.assertEqual(output[-1], f"Result: {expected}")
+                self.assertEqual(sum(line.startswith("[RUN] Assign x =") for line in output), 1)
+
+    def test_nested_conditional_assignment_used_in_function(self):
+        environment, output = self.execute(
+            'let x = 0; let y = 0; '
+            'let result = average(if 1 then if 0 then x = 99 else y = x = 10 else missing, 4); '
+            'display(result);'
+        )
+        self.assertEqual(environment, {"x": 10, "y": 10, "result": 7.0})
+        self.assertEqual(output, ["Result: 7.0"])
+
+
 if __name__ == "__main__":
     unittest.main()
