@@ -19,6 +19,25 @@ import operator
 from minilang_tokens import TokenType
 
 
+OPERATOR_SYMBOLS = {
+    TokenType.PLUS: "+",
+    TokenType.MINUS: "-",
+    TokenType.MULTIPLY: "*",
+    TokenType.DIVIDE: "/",
+    TokenType.MODULO: "%",
+    TokenType.POWER: "^",
+    TokenType.EQUAL: "==",
+    TokenType.NOT_EQUAL: "!=",
+    TokenType.LESS: "<",
+    TokenType.LESS_EQUAL: "<=",
+    TokenType.GREATER: ">",
+    TokenType.GREATER_EQUAL: ">=",
+    TokenType.AND: "&&",
+    TokenType.OR: "||",
+    TokenType.NOT: "!",
+}
+
+
 class InterpreterError(Exception):
     """An error raised while evaluating a syntactically valid MiniLang program."""
 
@@ -32,6 +51,13 @@ class Interpreter:
     def log(self, message):
         if self.trace:
             self.output(f"[RUN] {message}")
+
+    def log_binary(self, operation, left, right, result):
+        if self.trace:
+            self.log(
+                f"Evaluate {self.format_value(left)} {OPERATOR_SYMBOLS[operation]} "
+                f"{self.format_value(right)} = {self.format_value(result)}"
+            )
 
     def error(self, message):
         raise InterpreterError(f"Runtime error: {message}")
@@ -57,7 +83,8 @@ class Interpreter:
             self.evaluate(node)
             return
         if kind == "display":
-            self.output(self.format_value(self.evaluate(node["value"])))
+            value = self.evaluate(node["value"])
+            self.output(f"Result: {self.format_value(value)}")
             return
         if kind == "expression_statement":
             self.evaluate(node["expression"])
@@ -72,7 +99,9 @@ class Interpreter:
             name = node["name"]
             if name not in self.environment:
                 self.error(f"undefined variable '{name}'.")
-            return self.environment[name]
+            value = self.environment[name]
+            self.log(f"Read {name} = {value!r}")
+            return value
         if kind == "assignment":
             name = node["name"]
             if name not in self.environment:
@@ -85,17 +114,25 @@ class Interpreter:
             value = self.evaluate(node["operand"])
             operation = node["operator"]
             if operation == TokenType.PLUS:
-                return self.require_number(value, "unary +")
-            if operation == TokenType.MINUS:
-                return -self.require_number(value, "unary -")
-            if operation == TokenType.NOT:
-                return not self.truthy(value)
-            self.error(f"unknown unary operator '{operation}'.")
+                result = self.require_number(value, "unary +")
+            elif operation == TokenType.MINUS:
+                result = -self.require_number(value, "unary -")
+            elif operation == TokenType.NOT:
+                result = not self.truthy(value)
+            else:
+                self.error(f"unknown unary operator '{operation}'.")
+            self.log(
+                f"Evaluate {OPERATOR_SYMBOLS[operation]}{self.format_value(value)} "
+                f"= {self.format_value(result)}"
+            )
+            return result
         if kind == "binary":
             return self.evaluate_binary(node)
         if kind == "conditional":
-            branch = node["then_branch"] if self.truthy(self.evaluate(node["condition"])) else node["else_branch"]
-            return self.evaluate_branch(branch)
+            condition = self.evaluate(node["condition"])
+            branch_name = "then" if self.truthy(condition) else "else"
+            self.log(f"Condition {self.format_value(condition)}; choose {branch_name} branch")
+            return self.evaluate_branch(node[branch_name + "_branch"])
         if kind == "call":
             return self.call_function(node["name"], [self.evaluate(arg) for arg in node["arguments"]])
         self.error(f"unknown expression type '{kind}'.")
@@ -111,10 +148,19 @@ class Interpreter:
         operation = node["operator"]
         left = self.evaluate(node["left"])
         # Logical operators short circuit and always return a boolean.
-        if operation == TokenType.AND:
-            return self.truthy(left) and self.truthy(self.evaluate(node["right"]))
-        if operation == TokenType.OR:
-            return self.truthy(left) or self.truthy(self.evaluate(node["right"]))
+        if operation in (TokenType.AND, TokenType.OR):
+            left_truth = self.truthy(left)
+            if ((operation == TokenType.AND and not left_truth)
+                    or (operation == TokenType.OR and left_truth)):
+                self.log(
+                    f"Short-circuit {self.format_value(left)} {OPERATOR_SYMBOLS[operation]} "
+                    f"... = {self.format_value(left_truth)}; skip right operand"
+                )
+                return left_truth
+            right = self.evaluate(node["right"])
+            result = self.truthy(right)
+            self.log_binary(operation, left, right, result)
+            return result
         right = self.evaluate(node["right"])
 
         arithmetic = {
@@ -135,7 +181,9 @@ class Interpreter:
         }
         if operation in arithmetic:
             if operation == TokenType.PLUS and isinstance(left, str) and isinstance(right, str):
-                return left + right
+                result = left + right
+                self.log_binary(operation, left, right, result)
+                return result
             left = self.require_number(left, "arithmetic")
             right = self.require_number(right, "arithmetic")
             if operation in (TokenType.DIVIDE, TokenType.MODULO) and right == 0:
@@ -146,20 +194,23 @@ class Interpreter:
                 self.error(f"invalid arithmetic operation: {exc}.")
             if isinstance(result, complex):
                 self.error("complex numbers are not supported.")
+            self.log_binary(operation, left, right, result)
             return result
         if operation in comparisons:
             try:
-                return comparisons[operation](left, right)
+                result = comparisons[operation](left, right)
             except TypeError:
                 self.error(f"cannot compare {type(left).__name__} with {type(right).__name__}.")
+            self.log_binary(operation, left, right, result)
+            return result
         self.error(f"unknown binary operator '{operation}'.")
 
     def call_function(self, name, arguments):
         functions = {
             "abs": (abs, 1, 1),
             "sqrt": (math.sqrt, 1, 1),
-            "min": (min, 1, None),
-            "max": (max, 1, None),
+            "min": (min, 2, 2),
+            "max": (max, 2, 2),
             "pow": (pow, 2, 2),
             "average": (self.average, 2, 2),
         }

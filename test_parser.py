@@ -290,11 +290,13 @@ class ParserTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-B", "main.py"] + arguments,
                                         cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("'type': 'program'", result.stdout)
+                self.assertEqual(result.stdout.splitlines()[-1], "Result: 16")
                 if "--trace" in arguments:
                     self.assertIn("[TOKEN]", result.stdout)
                     self.assertIn("[PARSE]", result.stdout)
                     self.assertIn("[AST]", result.stdout)
+                else:
+                    self.assertEqual(result.stdout, "Result: 16\n")
 
     def test_cli_error_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
